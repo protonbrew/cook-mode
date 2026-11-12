@@ -169,6 +169,17 @@ details.conv summary{cursor:pointer;font-weight:700;min-height:40px;display:flex
 .ing-row.now{background:var(--saffron-wash);border-left-color:var(--saffron);font-weight:700;color:var(--ink)}
 .ing-row.done{color:var(--done)}
 .ing-row.done .sc{color:inherit}
+.ing-row.ck{padding:0}
+.ing-row.ck label{display:flex;gap:12px;align-items:flex-start;padding:8px 10px 8px 8px;cursor:pointer}
+.ing-row.ck input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--basil);flex:none}
+.ing-row.ticked{color:var(--done)}
+.ing-row.ticked .sc{color:inherit}
+.ckbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:14.5px;min-height:44px}
+.switch.sm{min-height:36px;gap:8px}
+.switch.sm input{width:40px;height:24px;border-radius:12px}
+.switch.sm input::after{width:18px;height:18px}
+.switch.sm input:checked::after{transform:translateX(16px)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14.5px;font-weight:600}
 .sc{font-weight:700;color:var(--basil)}
 .ing-row.now .sc{color:var(--saffron-ink)}
 .orig{display:block;font-size:13.5px;color:var(--muted);font-weight:400;margin-top:2px}
@@ -266,6 +277,12 @@ mark.ing .sc{color:var(--saffron-ink)}
 }
 @media (min-width:1200px){.cook-body{grid-template-columns:380px minmax(0,1fr)}}
 @media (max-width:819px){
+  .ing-row{padding:3px 8px 3px 10px;margin:0;line-height:1.3;font-size:15.5px;border-radius:9px}
+  .ing-row.ck label{padding:4px 8px 4px 6px;gap:10px}
+  .ing-row.ck input{width:19px;height:19px;margin-top:1px}
+  .ing-group h4{margin:10px 0 3px;font-size:14px}
+  .orig{font-size:12.5px;margin-top:0}
+  .card{padding:16px 16px}
   :root{--fs-step:19px;--fs-title:21px;--fs-sub:17.5px}
   /* the whole page scrolls on phones, so the browser can hide its own bars */
   .cook{position:relative;inset:auto;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
@@ -387,7 +404,7 @@ textarea{width:100%;min-height:96px;border-radius:16px;border:1px solid var(--li
 /* =========================================================
    Cook mode viewer. Single-file app; data lives in IndexedDB.
    ========================================================= */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -464,8 +481,8 @@ const DB = {
 const safe = p => p.catch(e => { console.warn(e); toast('Could not save to this device. Storage may be full or blocked.'); });
 
 /* ---------- State ---------- */
-const DEFAULT_SETTINGS = { theme: 'auto', textSize: 1, tapZones: true, sound: true, wake: true, fullscreen: true, deviceName: '' };
-const S = { recipes: new Map(), cooks: new Map(), settings: { ...DEFAULT_SETTINGS }, session: null, lastExport: null, device: '', ix: new Map(), ui: { scales: {}, mise: {}, q: '', cat: '', savedCook: null, lastRouteKey: '' } };
+const DEFAULT_SETTINGS = { showChecks: false, theme: 'auto', textSize: 1, tapZones: true, sound: true, wake: true, fullscreen: true, deviceName: '' };
+const S = { checks: {}, recipes: new Map(), cooks: new Map(), settings: { ...DEFAULT_SETTINGS }, session: null, lastExport: null, device: '', ix: new Map(), ui: { scales: {}, mise: {}, q: '', cat: '', savedCook: null, lastRouteKey: '' } };
 const deviceLabel = () => S.settings.deviceName.trim() || S.device;
 
 /* ---------- Quantities ---------- */
@@ -644,10 +661,19 @@ function mentionHTML(seg, m, f, ix){
   const k = seg.indexOf(m.amount); if (k < 0) return esc(seg);
   return esc(seg.slice(0, k)) + scaleHTML(m.amount, sf) + esc(seg.slice(k + m.amount.length));
 }
-function ingredientsHTML(r, f, states){
+function ingredientsHTML(r, f, states, checks){
   const single = r.ingredient_groups.length === 1 && /^ingredients$/i.test(r.ingredient_groups[0].name);
-  return r.ingredient_groups.map(g => `<div class="ing-group">${single ? '' : `<h4>${esc(g.name)}</h4>`}<ul>${g.items.map(it =>
-    `<li class="ing-row ${states ? (states.get(it.id) || '') : ''}" data-ing="${esc(it.id)}">${ingHTML(it, f)}</li>`).join('')}</ul></div>`).join('') || '<p class="muted">No ingredient list on this page.</p>';
+  const row = it => checks
+    ? `<li class="ing-row ck ${checks.has(it.id) ? 'ticked' : ''}" data-ing="${esc(it.id)}"><label><input type="checkbox" data-input="ing-check" data-id="${esc(it.id)}" ${checks.has(it.id) ? 'checked' : ''}><span>${ingHTML(it, f)}</span></label></li>`
+    : `<li class="ing-row ${states ? (states.get(it.id) || '') : ''}" data-ing="${esc(it.id)}">${ingHTML(it, f)}</li>`;
+  return r.ingredient_groups.map(g => `<div class="ing-group">${single ? '' : `<h4>${esc(g.name)}</h4>`}<ul>${g.items.map(row).join('')}</ul></div>`).join('') || '<p class="muted">No ingredient list on this page.</p>';
+}
+/* Ingredient ticks on the recipe page: kept on this device only (and in "Export everything"). */
+function checksFor(id){ return new Set(S.checks[id] || []); }
+function saveChecks(){ safe(DB.put('kv', S.checks, 'checks')); }
+function checkBarHTML(r){
+  const on = !!S.settings.showChecks, n = (S.checks[r.id] || []).length;
+  return `<div class="ckbar"><label class="switch sm"><input type="checkbox" data-input="show-checks" ${on ? 'checked' : ''}><span>Checkboxes</span></label>${on && n ? `<button class="btn quiet sm" data-act="clear-checks" data-id="${esc(r.id)}">Clear ${n} tick${n === 1 ? '' : 's'}</button>` : ''}</div>`;
 }
 
 /* ---------- Cook sequence and history ---------- */
@@ -902,7 +928,7 @@ function viewRecipe(id){
     ${r.advance_prep.length ? `<section class="card glass ahead"><h2>Plan ahead</h2><ul>${r.advance_prep.map(a => `<li>${esc(a.task || a)}${a.lead_time ? ` <span class="muted">(${esc(a.lead_time)})</span>` : ''}</li>`).join('')}</ul></section>` : ''}
     ${mise ? `<section class="card glass"><h2>Mise en place</h2><p>${mise.recommended ? 'Recommended' : 'Not needed'}${mise.reason ? `: ${esc(mise.reason)}` : ''}</p>${mise.recommended && mise.tasks && mise.tasks.length ? `<ul>${mise.tasks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>` : ''}
     <div class="two-col">
-      <section class="card glass sticky"><h2>Ingredients</h2>${scalerHTML(r)}<div id="ov-ings">${ingredientsHTML(r, f)}</div>
+      <section class="card glass sticky"><h2>Ingredients</h2>${scalerHTML(r)}<div id="ov-ings">${ingredientsHTML(r, f, null, S.settings.showChecks ? checksFor(r.id) : null)}</div>${checkBarHTML(r)}
         ${r.equipment.length ? `<h3>Equipment</h3><ul>${r.equipment.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}</section>
       <section class="card glass method"><h2>Method</h2>${methodHTML || '<p class="muted">No method on this page.</p>'}</section>
     </div>
@@ -1148,6 +1174,7 @@ async function importObj(o, name, R){
     (o.cooks || []).forEach(c => { if (!c || !c.id || !c.recipe_id) return; if (S.cooks.has(c.id)) R.cooksSame++; else { S.cooks.set(c.id, c); add.push(c); R.cooksAdded++; } });
     if (add.length) await safe(DB.putMany('cooks', add));
     if (Array.isArray(o.recipes)) for (const x of o.recipes) await importRecipe(x, name, R);
+    if (o.ingredient_checks && typeof o.ingredient_checks === 'object'){ for (const [k, v] of Object.entries(o.ingredient_checks)) if (Array.isArray(v) && !(S.checks[k] || []).length) S.checks[k] = v; saveChecks(); }
     return;
   }
   if (Array.isArray(o.recipes)){ for (const x of o.recipes) await importRecipe(x, name, R); return; }
@@ -1207,7 +1234,7 @@ function exportLog(){
   exportFile(cookLogObj(), `cook-log-${isoDate()}.json`, () => { S.lastExport = isoLocal(); safe(DB.put('kv', S.lastExport, 'lastExport')); if (route().v === 'lib') render(); });
 }
 function exportBackup(){
-  exportFile({ kind: 'backup', schema_version: 1, app_version: APP_VERSION, exported_at: isoLocal(), exported_by: deviceLabel(), recipes: [...S.recipes.values()].map(x => x.data), cooks: [...S.cooks.values()], settings: S.settings }, `cook-mode-backup-${isoDate()}.json`);
+  exportFile({ kind: 'backup', schema_version: 1, app_version: APP_VERSION, exported_at: isoLocal(), exported_by: deviceLabel(), recipes: [...S.recipes.values()].map(x => x.data), cooks: [...S.cooks.values()], settings: S.settings, ingredient_checks: S.checks }, `cook-mode-backup-${isoDate()}.json`);
 }
 
 /* ---------- Settings ---------- */
@@ -1252,7 +1279,8 @@ const ACT = {
   settings: () => openSettings(),
   set: el => { const k = el.dataset.k; S.settings[k] = k === 'textSize' ? +el.dataset.v : el.dataset.v; saveSettings(); el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   wipe: async () => { if (!(await ask('Delete all recipes, cook records and settings on this device? Files in OneDrive are not touched.', 'Delete everything', true))) return;
-    await Promise.all(['recipes', 'cooks', 'kv'].map(s => DB.clear(s))); S.recipes.clear(); S.cooks.clear(); S.session = null; S.lastExport = null; S.settings = { ...DEFAULT_SETTINGS }; await DB.put('kv', S.device, 'device'); applySettings(); go('#/'); toast('All data deleted on this device'); },
+    await Promise.all(['recipes', 'cooks', 'kv'].map(s => DB.clear(s))); S.recipes.clear(); S.cooks.clear(); S.checks = {}; S.session = null; S.lastExport = null; S.settings = { ...DEFAULT_SETTINGS }; await DB.put('kv', S.device, 'device'); applySettings(); go('#/'); toast('All data deleted on this device'); },
+  'clear-checks': el => { delete S.checks[el.dataset.id]; saveChecks(); keepScroll(render); },
   cat: el => { S.ui.cat = el.dataset.v; document.querySelectorAll('.cats .chip').forEach(b => b.setAttribute('aria-pressed', b === el)); renderLibList(); },
   resume: () => { if (S.session && !S.session.finished) autoFullscreen(); go(S.session && S.session.finished ? '#/done' : '#/cook'); },
   fullscreen: () => { if (document.fullscreenElement) exitFullscreen(); else enterFullscreen(); },
@@ -1302,6 +1330,9 @@ function afterScale(r){
 const INPUT = {
   q: el => { S.ui.q = el.value; renderLibList(); },
   mise: el => { const id = route().id; S.ui.mise[id] = el.checked; },
+  'show-checks': el => { S.settings.showChecks = el.checked; saveSettings(); keepScroll(render); },
+  'ing-check': el => { const id = route().id; const set = checksFor(id); el.checked ? set.add(el.dataset.id) : set.delete(el.dataset.id); if (set.size) S.checks[id] = [...set]; else delete S.checks[id]; saveChecks();
+    el.closest('.ing-row').classList.toggle('ticked', el.checked); const bar = document.querySelector('.ckbar'), r = getRecipe(id); if (bar && r) bar.outerHTML = checkBarHTML(r); },
   'mise-task': el => { const s = S.session; const i = +el.dataset.i; const set = new Set(s.miseDone); el.checked ? set.add(i) : set.delete(i); s.miseDone = [...set]; saveSession(); },
   'cook-notes': el => { if (S.session){ S.session.notes = el.value; clearTimeout(INPUT._t); INPUT._t = setTimeout(saveSession, 500); } },
   'set-bool': el => { S.settings[el.dataset.k] = el.checked; saveSettings(); syncWake(); if (route().v === 'cook') renderCook(false); },
@@ -1346,7 +1377,8 @@ window.addEventListener('pagehide', () => { if (S.session){ flush(); saveSession
 (async function boot(){
   await DB.open();
   try {
-    const [recs, cooks, settings, session, lastExport, device] = await Promise.all([DB.all('recipes'), DB.all('cooks'), DB.get('kv', 'settings'), DB.get('kv', 'session'), DB.get('kv', 'lastExport'), DB.get('kv', 'device')]);
+    const [recs, cooks, settings, session, lastExport, device, checks] = await Promise.all([DB.all('recipes'), DB.all('cooks'), DB.get('kv', 'settings'), DB.get('kv', 'session'), DB.get('kv', 'lastExport'), DB.get('kv', 'device'), DB.get('kv', 'checks')]);
+    S.checks = checks && typeof checks === 'object' ? checks : {};
     recs.forEach(x => { x.data = normRecipe(x.data); S.recipes.set(x.id, x); });
     cooks.forEach(c => S.cooks.set(c.id, c));
     S.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
