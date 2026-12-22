@@ -149,7 +149,7 @@ svg.i.f{fill:currentColor;stroke:none}
 .method .mt{font-weight:700}
 .method .avg{color:var(--muted);font-size:14.5px}
 .subs{margin:.4em 0 0;padding-left:1.2em}
-.subs li{padding:0 0 4px 0!important}
+.subs li{padding:0 0 4px 0!important;counter-increment:none}
 .subs li::before{content:none!important}
 .caution{margin-top:10px;padding:10px 14px;border-radius:14px;background:var(--chilli-wash);color:var(--ink);font-weight:600}
 table.nut{border-collapse:collapse;width:100%;font-size:15.5px}
@@ -404,7 +404,7 @@ textarea{width:100%;min-height:96px;border-radius:16px;border:1px solid var(--li
 /* =========================================================
    Cook mode viewer. Single-file app; data lives in IndexedDB.
    ========================================================= */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -684,12 +684,10 @@ function seqFor(r, s){
   seq.push({ key: 'cleanup', kind: 'cleanup', title: 'Clean up and store' });
   return seq;
 }
-function sectionPos(r, si){
-  const st = r.steps[si], sec = st.section;
-  if (!sec) { const plain = r.steps.filter(x => !x.section); return { sec: null, n: plain.indexOf(st) + 1, of: plain.length }; }
-  let a = si; while (a > 0 && r.steps[a - 1].section === sec) a--;
-  let b = si; while (b < r.steps.length - 1 && r.steps[b + 1].section === sec) b++;
-  return { sec, n: si - a + 1, of: b - a + 1 };
+/* Steps are numbered straight through the recipe, not restarted in each section. */
+function stepPos(r, si){
+  const sec = r.steps[si].section, n = `${si + 1} of ${r.steps.length}`;
+  return sec ? `${sec}, step ${n}` : `Step ${n}`;
 }
 function stepStats(recipeId, key){
   const vals = [];
@@ -907,7 +905,7 @@ function viewRecipe(id){
   const miseToggle = mise && mise.recommended && !sameSession ? `<label class="switch"><input type="checkbox" data-input="mise" ${S.ui.mise[r.id] ?? true ? 'checked' : ''}><span>Start with mise en place</span></label>` : '';
   let methodHTML = '', lastSec = Symbol();
   r.steps.forEach((st, i) => {
-    if (st.section !== lastSec){ if (i) methodHTML += '</ol>'; methodHTML += `${st.section ? `<h3>${esc(st.section)}</h3>` : ''}<ol>`; lastSec = st.section; }
+    if (st.section !== lastSec){ if (i) methodHTML += '</ol>'; methodHTML += `${st.section ? `<h3>${esc(st.section)}</h3>` : ''}<ol style="counter-reset:m ${i}">`; lastSec = st.section; }
     const ss = stepStats(r.id, st.id);
     methodHTML += `<li>${st.title ? `<div class="mt">${esc(st.title)}</div>` : ''}<div>${richText(st.text, st.mentions, st.timers, f, ix)}</div>
       ${st.substeps.length ? `<ul class="subs">${st.substeps.map(x => `<li>${richText(String(x), st.mentions, [], f, ix)}</li>`).join('')}</ul>` : ''}
@@ -962,7 +960,7 @@ function renderCook(full){
   const cur = seq[s.idx], f = s.factor, states = ingStates(ix, seq, s.idx);
   const pct = seq.length > 1 ? (s.idx / (seq.length - 1)) * 100 : 100;
   let pos;
-  if (cur.kind === 'step'){ const p = sectionPos(r, cur.si); pos = p.sec ? `${p.sec}, step ${p.n} of ${p.of}` : `Step ${p.n} of ${p.of}`; }
+  if (cur.kind === 'step') pos = stepPos(r, cur.si);
   else pos = cur.kind === 'mise' ? 'Before you cook' : 'Last step';
   const posShort = cur.kind === 'step' ? `Step ${cur.si + 1} of ${r.steps.length}` : cur.kind === 'mise' ? 'Prep' : 'Clean up';
   const prev = s.idx > 0 ? seq[s.idx - 1] : null;
@@ -1082,13 +1080,12 @@ function openDrawer(){
 }
 function openJump(){
   const s = S.session, r = getRecipe(s.recipe_id), seq = seqFor(r, s);
-  let html = '<ul class="jump-list">', last = Symbol(), n = 0;
+  let html = '<ul class="jump-list">', last = Symbol();
   seq.forEach((e, i) => {
     const sec = e.kind === 'step' ? e.step.section : null;
-    if (e.kind === 'step' && sec !== last){ if (sec) html += `<li class="jump-sec">${esc(sec)}</li>`; last = sec; n = 0; }
-    n++;
+    if (e.kind === 'step' && sec !== last){ if (sec) html += `<li class="jump-sec">${esc(sec)}</li>`; last = sec; }
     const t = s.times[e.key];
-    html += `<li><button class="${i === s.idx ? 'cur-j' : ''}" data-act="jump-to" data-i="${i}"><span class="n">${e.kind === 'step' ? n : ''}</span><span>${esc(e.title)}</span><span class="tm">${t ? fmtClock(t) : ''}</span></button></li>`;
+    html += `<li><button class="${i === s.idx ? 'cur-j' : ''}" data-act="jump-to" data-i="${i}"><span class="n">${e.kind === 'step' ? e.si + 1 : ''}</span><span>${esc(e.title)}</span><span class="tm">${t ? fmtClock(t) : ''}</span></button></li>`;
   });
   openSheet('Steps', html + '</ul>', { name: 'jump' });
 }

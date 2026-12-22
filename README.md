@@ -1,6 +1,6 @@
 # Cook mode
 
-**Version 1.2.0** (12/11/2026). The version also shows at the bottom of the Recipes screen and in Settings.
+**Version 1.2.1** (23/12/2026). The version also shows at the bottom of the Recipes screen and in Settings.
 
 A step-by-step cooking app for my own recipes. It shows one step at a time in large text, highlights the ingredients each step uses, scales amounts, runs timers, and records how long each step takes.
 
@@ -231,6 +231,7 @@ Open **Settings → Export everything** and save the file into `OneDrive/Cook mo
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.2.1 | 23/12/2026 | Fixed step numbers on the recipe page: bullet points under a step were being counted as steps. Steps are now numbered straight through the recipe instead of restarting at 1 in each section. Saved timings are not affected. |
 | 1.2.0 | 12/11/2026 | Optional ingredient checkboxes on the recipe page, remembered per device and included in Export everything. Tighter ingredient spacing on phones. Converter v2.2: descriptive file names, file name shown above the code block, and a 2-recipe limit for text replies. |
 | 1.1.0 | 05/11/2026 | Phone layout: one-row lower bar with smaller buttons, compact top bar, smaller step text so an average step fits on one screen. Whole page scrolls on phones so the browser can hide its bars. Optional full screen on Android. Tap a timer on the phone for pause, +1 minute and remove. New Extra small and Small text sizes. Version number shown in the app. |
 | 1.0.0 | 05/11/2026 | First release. |
